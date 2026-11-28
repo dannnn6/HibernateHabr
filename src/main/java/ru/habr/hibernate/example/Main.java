@@ -20,7 +20,7 @@ public class Main {
 
             transaction.commit();
 
-            System.out.println("Успех! Ответ: " + result);
+            System.out.println("Ответ: " + result);
         }
     }
 }

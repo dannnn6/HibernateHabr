@@ -1,0 +1,339 @@
+package ru.habr.hibernate.example.integration;
+
+import org.hibernate.Session;
+import org.hibernate.SessionFactory;
+import org.hibernate.Transaction;
+import org.hibernate.cfg.Configuration;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import ru.habr.hibernate.example.dto.ParsedPublicationDto;
+import ru.habr.hibernate.example.dto.ParsedPublicationDto.ParsedAuthorDto;
+import ru.habr.hibernate.example.dto.ParsedPublicationDto.ParsedCategoryDto;
+import ru.habr.hibernate.example.entity.Author;
+import ru.habr.hibernate.example.entity.Info;
+import ru.habr.hibernate.example.entity.Publication;
+import ru.habr.hibernate.example.mapper.PublicationMapper;
+import ru.habr.hibernate.example.repository.AuthorRepository;
+import ru.habr.hibernate.example.repository.CategoryRepository;
+import ru.habr.hibernate.example.repository.PublicationRepository;
+import ru.habr.hibernate.example.service.HabrSyncService;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+public class HabrSyncIntegrationTest {
+
+    private SessionFactory sessionFactory;
+
+    private AuthorRepository authorRepository;
+    private CategoryRepository categoryRepository;
+    private PublicationRepository publicationRepository;
+    private HabrSyncService service;
+
+    @BeforeEach
+    void setUp() {
+        sessionFactory = new Configuration()
+            .configure()
+            .buildSessionFactory();
+
+        authorRepository = new AuthorRepository(sessionFactory);
+        categoryRepository = new CategoryRepository(sessionFactory);
+        publicationRepository = new PublicationRepository(sessionFactory);
+
+        service = new HabrSyncService(
+            sessionFactory,
+            authorRepository,
+            categoryRepository,
+            publicationRepository,
+            new PublicationMapper()
+        );
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (sessionFactory != null) {
+            sessionFactory.close();
+        }
+    }
+
+    private ParsedPublicationDto createDto(
+        String title,
+        String url,
+        int views,
+        String rating,
+        List<ParsedCategoryDto> categories) {
+
+        return new ParsedPublicationDto(
+            title,
+            LocalDateTime.of(2026, 11, 28, 12, 0),
+            10,
+            views,
+            "Описание статьи",
+            null,
+            url,
+            new ParsedAuthorDto(
+                "student",
+                "Студент",
+                new BigDecimal(rating),
+                100
+            ),
+            categories
+        );
+    }
+
+    private long countRows(Session session, String table) {
+        return session.createNativeQuery(
+            "SELECT COUNT(*) FROM " + table,
+            Long.class
+        ).getSingleResult();
+    }
+
+    private void assertTableCounts(
+        Session session,
+        long publications,
+        long authors,
+        long categories,
+        long infos,
+        long links) {
+
+        assertEquals(publications, countRows(session, "publications"));
+        assertEquals(authors, countRows(session, "authors"));
+        assertEquals(categories, countRows(session, "categories"));
+        assertEquals(infos, countRows(session, "infos"));
+        assertEquals(links, countRows(session, "publication_categories"));
+    }
+
+    @Test
+    void insertsArticlesWithoutDuplicates() {
+        // Arrange
+        ParsedCategoryDto java =
+            new ParsedCategoryDto("java", "Java");
+
+        ParsedCategoryDto programming =
+            new ParsedCategoryDto("programming", "Программирование");
+
+        ParsedPublicationDto first = createDto(
+            "Первая статья",
+            "https://habr.com/ru/articles/1001/",
+            100,
+            "10.50",
+            List.of(java, programming)
+        );
+
+        ParsedPublicationDto second = createDto(
+            "Вторая статья",
+            "https://habr.com/ru/articles/1002/",
+            200,
+            "10.50",
+            List.of(java)
+        );
+
+        // Act
+        int saved = service.saveOrUpdateArticles(List.of(first, second));
+
+        // Assert
+        assertEquals(2, saved);
+
+        Session session = sessionFactory.getCurrentSession();
+        Transaction transaction = session.beginTransaction();
+
+        try {
+            assertTableCounts(session, 2, 1, 2, 2, 3);
+
+            Publication publication = publicationRepository
+                .findByFullTextUrl(first.fullTextUrl())
+                .orElseThrow();
+
+            assertEquals("Первая статья", publication.getTitle());
+            assertEquals(100, publication.getViewsCount());
+            assertEquals("student", publication.getAuthor().getNickname());
+            assertEquals(2, publication.getCategories().size());
+
+            Author author = authorRepository
+                .findByNickname("student")
+                .orElseThrow();
+
+            assertEquals(2, author.getPublications().size());
+
+            transaction.commit();
+        } finally {
+            if (transaction.isActive()) {
+                transaction.rollback();
+            }
+        }
+    }
+
+    @Test
+    void updatesExistingArticleWithoutDuplicates() {
+        // Arrange
+        String url = "https://habr.com/ru/articles/1001/";
+
+        List<ParsedCategoryDto> categories = List.of(
+            new ParsedCategoryDto("java", "Java")
+        );
+
+        ParsedPublicationDto first = createDto(
+            "Тестовая статья",
+            url,
+            100,
+            "10.50",
+            categories
+        );
+
+        ParsedPublicationDto updated = createDto(
+            "Тестовая статья",
+            url,
+            500,
+            "15.75",
+            categories
+        );
+
+        assertEquals(1, service.saveOrUpdateArticles(List.of(first)));
+
+        Long publicationId;
+        Long infoId;
+        Long authorId;
+
+        Session session = sessionFactory.getCurrentSession();
+        Transaction transaction = session.beginTransaction();
+
+        try {
+            Publication publication = publicationRepository
+                .findByFullTextUrl(url)
+                .orElseThrow();
+
+            publicationId = publication.getId();
+            infoId = publication.getInfo().getId();
+            authorId = publication.getAuthor().getId();
+
+            transaction.commit();
+        } finally {
+            if (transaction.isActive()) {
+                transaction.rollback();
+            }
+        }
+
+        // Act
+        int saved = service.saveOrUpdateArticles(List.of(updated));
+
+        // Assert
+        assertEquals(1, saved);
+
+        session = sessionFactory.getCurrentSession();
+        transaction = session.beginTransaction();
+
+        try {
+            Publication publication = publicationRepository
+                .findByFullTextUrl(url)
+                .orElseThrow();
+
+            assertEquals(publicationId, publication.getId());
+            assertEquals(infoId, publication.getInfo().getId());
+            assertEquals(authorId, publication.getAuthor().getId());
+
+            assertEquals(500, publication.getViewsCount());
+
+            assertEquals(
+                new BigDecimal("15.75"),
+                publication.getAuthor().getRating()
+            );
+
+            assertTableCounts(session, 1, 1, 1, 1, 1);
+
+            transaction.commit();
+        } finally {
+            if (transaction.isActive()) {
+                transaction.rollback();
+            }
+        }
+    }
+
+    @Test
+    void rollsBackTransactionOnInvalidData() {
+        // Arrange
+        ParsedPublicationDto dto = createDto(
+            null,
+            "https://habr.com/ru/articles/1001/",
+            100,
+            "10.50",
+            List.of(
+                new ParsedCategoryDto("java", "Java")
+            )
+        );
+
+        // Act
+        int saved = service.saveOrUpdateArticles(List.of(dto));
+
+        // Assert
+        assertEquals(0, saved);
+
+        Session session = sessionFactory.getCurrentSession();
+        Transaction transaction = session.beginTransaction();
+
+        try {
+            assertTableCounts(session, 0, 0, 0, 0, 0);
+
+            transaction.commit();
+        } finally {
+            if (transaction.isActive()) {
+                transaction.rollback();
+            }
+        }
+    }
+
+    @Test
+    void publicationRemainsInHashSetAfterPersist() {
+        // Arrange
+        Author author = new Author();
+        author.setNickname("student");
+        author.setName("Студент");
+
+        Publication publication = new Publication();
+        publication.setTitle("Тестовая статья");
+
+        Info info = new Info();
+        info.setFullTextUrl("https://habr.com/ru/articles/1001/");
+
+        publication.setInfo(info);
+
+        Set<Publication> publications = new HashSet<>();
+        publications.add(publication);
+
+        assertNull(publication.getId());
+        assertTrue(publications.contains(publication));
+
+        int initialHashCode = publication.hashCode();
+
+        // Act
+        Session session = sessionFactory.getCurrentSession();
+        Transaction transaction = session.beginTransaction();
+
+        try {
+            authorRepository.save(author);
+            author.addPublication(publication);
+
+            publicationRepository.save(publication);
+
+            session.flush();
+            transaction.commit();
+        } finally {
+            if (transaction.isActive()) {
+                transaction.rollback();
+            }
+        }
+
+        // Assert
+        assertNotNull(publication.getId());
+        assertEquals(initialHashCode, publication.hashCode());
+        assertTrue(publications.contains(publication));
+        assertTrue(publications.remove(publication));
+        assertTrue(publications.isEmpty());
+    }
+}

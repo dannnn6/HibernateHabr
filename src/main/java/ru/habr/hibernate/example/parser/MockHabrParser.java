@@ -44,7 +44,8 @@ public class MockHabrParser implements HabrParser {
                 null,
                 "https://habr.com/ru/articles/1001/",
                 author,
-                List.of(java, programming)
+                List.of(java, programming),
+                List.of()
             ),
 
             new ParsedPublicationDto(
@@ -56,7 +57,8 @@ public class MockHabrParser implements HabrParser {
                 null,
                 "https://habr.com/ru/articles/1002/",
                 author,
-                List.of(java)
+                List.of(java),
+                List.of()
             )
         );
     }

@@ -92,7 +92,8 @@ class HabrSyncServiceTest {
             ),
             List.of(
                 new ParsedCategoryDto("java", "Java")
-            )
+            ),
+            List.of()
         );
     }
 

@@ -33,6 +33,7 @@ class PublicationMapperTest {
                 new BigDecimal("12.50"),
                 100
             ),
+            List.of(),
             List.of()
         );
     }

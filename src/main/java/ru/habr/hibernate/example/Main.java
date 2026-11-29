@@ -18,6 +18,9 @@ import ru.habr.hibernate.example.service.HabrSyncService;
 import java.sql.SQLException;
 import java.util.concurrent.TimeUnit;
 
+import ru.habr.hibernate.example.parser.JsoupHabrParser;
+import java.util.Arrays;
+
 public class Main {
 
     private static final Logger logger =
@@ -49,7 +52,11 @@ public class Main {
             new PublicationMapper()
         );
 
-        HabrParser parser = new MockHabrParser();
+        boolean useMock = Arrays.asList(args).contains("--mock");
+
+        HabrParser parser = useMock
+            ? new MockHabrParser()
+            : new JsoupHabrParser(1);
 
         SyncScheduler scheduler = new SyncScheduler(parser, service);
 
@@ -63,6 +70,9 @@ public class Main {
             logger.info("Ресурсы освобождены");
         }));
 
-        scheduler.start(10, TimeUnit.SECONDS);
+        scheduler.start(
+            useMock ? 10 : 300,
+            TimeUnit.SECONDS
+        );
     }
 }

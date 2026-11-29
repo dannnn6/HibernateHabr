@@ -32,5 +32,6 @@
         <mapping class="ru.habr.hibernate.example.entity.Info"/>
         <mapping class="ru.habr.hibernate.example.entity.Author"/>
         <mapping class="ru.habr.hibernate.example.entity.Category"/>
+        <mapping class="ru.habr.hibernate.example.entity.Comment"/>
     </session-factory>
 </hibernate-configuration>

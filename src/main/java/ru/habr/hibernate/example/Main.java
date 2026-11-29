@@ -16,6 +16,7 @@ import ru.habr.hibernate.example.scheduler.SyncScheduler;
 import ru.habr.hibernate.example.service.HabrSyncService;
 
 import java.sql.SQLException;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import ru.habr.hibernate.example.parser.JsoupHabrParser;
@@ -27,9 +28,39 @@ public class Main {
         LogManager.getLogger(Main.class);
 
     public static void main(String[] args) throws SQLException {
-        SessionFactory factory = new Configuration()
-            .configure()
-            .buildSessionFactory();
+        Configuration configuration = new Configuration()
+            .configure();
+
+        String password = System.getenv("HABR_DB_PASSWORD");
+
+        if (password == null || password.isBlank()) {
+            throw new IllegalStateException(
+                "Не задана переменная HABR_DB_PASSWORD"
+            );
+        }
+
+        configuration.setProperty(
+            "hibernate.connection.password",
+            password
+        );
+
+        SessionFactory factory = configuration.buildSessionFactory();
+
+        List<String> options = Arrays.asList(args);
+
+        boolean useH2 = options.contains("--h2");
+        boolean useMock = options.contains("--mock");
+
+        configuration.setProperty(
+            "hibernate.connection.password",
+            System.getenv("HABR_DB_PASSWORD")
+        );
+
+        HabrParser parser = useMock
+            ? new MockHabrParser()
+            : new JsoupHabrParser(1);
+
+        long interval = useMock ? 10 : 300;
 
         Server webServer;
 
@@ -52,12 +83,6 @@ public class Main {
             new PublicationMapper()
         );
 
-        boolean useMock = Arrays.asList(args).contains("--mock");
-
-        HabrParser parser = useMock
-            ? new MockHabrParser()
-            : new JsoupHabrParser(1);
-
         SyncScheduler scheduler = new SyncScheduler(parser, service);
 
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
@@ -70,9 +95,7 @@ public class Main {
             logger.info("Ресурсы освобождены");
         }));
 
-        scheduler.start(
-            useMock ? 10 : 300,
-            TimeUnit.SECONDS
-        );
+        scheduler.start(interval, TimeUnit.SECONDS);
+
     }
 }

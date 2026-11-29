@@ -6,7 +6,9 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 @Entity
@@ -49,6 +51,13 @@ public class Publication {
     )
     private Set<Category> categories = new HashSet<>();
 
+    @OneToMany(
+        mappedBy = "publication",
+        cascade = CascadeType.ALL,
+        orphanRemoval = true
+    )
+    private List<Comment> comments = new ArrayList<>();
+
     public void setInfo(Info info) {
         if (this.info != null && this.info != info) {
             this.info.setPublication(null);
@@ -87,5 +96,16 @@ public class Publication {
     @Override
     public int hashCode() {
         return Publication.class.hashCode();
+    }
+
+    public void addComment(Comment comment) {
+        comments.add(comment);
+        comment.setPublication(this);
+    }
+
+    public void removeComment(Comment comment) {
+        if (comments.remove(comment)) {
+            comment.setPublication(null);
+        }
     }
 }

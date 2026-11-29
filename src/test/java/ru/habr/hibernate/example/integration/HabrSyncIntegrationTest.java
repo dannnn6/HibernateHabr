@@ -84,7 +84,8 @@ public class HabrSyncIntegrationTest {
                 new BigDecimal(rating),
                 100
             ),
-            categories
+            categories,
+            List.of()
         );
     }
 

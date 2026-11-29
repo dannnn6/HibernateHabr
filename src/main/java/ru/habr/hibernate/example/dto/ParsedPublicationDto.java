@@ -13,7 +13,8 @@ public record ParsedPublicationDto(
     String imageUrl,
     String fullTextUrl,
     ParsedAuthorDto author,
-    List<ParsedCategoryDto> categories
+    List<ParsedCategoryDto> categories,
+    List<ParsedCommentDto> comments
 ) {
 
     public record ParsedAuthorDto(
@@ -26,5 +27,12 @@ public record ParsedPublicationDto(
     public record ParsedCategoryDto(
         String slug,
         String title
+    ) {}
+
+    public record ParsedCommentDto(
+        String externalId,
+        String author,
+        LocalDateTime publishedAt,
+        String text
     ) {}
 }

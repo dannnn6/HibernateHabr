@@ -10,6 +10,7 @@ import org.jsoup.select.Elements;
 import ru.habr.hibernate.example.dto.ParsedPublicationDto;
 import ru.habr.hibernate.example.dto.ParsedPublicationDto.ParsedAuthorDto;
 import ru.habr.hibernate.example.dto.ParsedPublicationDto.ParsedCategoryDto;
+import ru.habr.hibernate.example.dto.ParsedPublicationDto.ParsedCommentDto;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -233,6 +234,25 @@ public class JsoupHabrParser implements HabrParser {
             authors.put(nickname, author);
         }
 
+        List<ParsedCommentDto> comments = List.of();
+
+        JsonNode commentsCount = articlesData
+            .path(article.id())
+            .path("statistics")
+            .path("commentsCount");
+
+        if (!commentsCount.isIntegralNumber()
+            || commentsCount.intValue() > 0) {
+
+            Document commentsPage = loadDocument(
+                url + "comments/"
+            );
+
+            comments = parseComments(
+                commentsPage, article.id()
+            );
+        }
+
         return new ParsedPublicationDto(
             title,
             publishedAt,
@@ -243,7 +263,7 @@ public class JsoupHabrParser implements HabrParser {
             url,
             author,
             categories,
-            List.of()
+            comments
         );
     }
 
@@ -396,5 +416,64 @@ public class JsoupHabrParser implements HabrParser {
         throw new IllegalStateException(
             "В HTML не найдены данные Habr"
         );
+    }
+
+    List<ParsedCommentDto> parseComments(
+        Document document, String articleId) {
+
+        List<ParsedCommentDto> result = new ArrayList<>();
+
+        JsonNode comments = getPiniaState(document)
+            .path("comments")
+            .path("articleComments")
+            .path(articleId);
+
+        JsonNode root = comments.path("root");
+        JsonNode refs = comments.path("refs");
+
+        if (!root.isArray() || !refs.isObject()) {
+            throw new IllegalStateException(
+                "Не найдены комментарии статьи: " + articleId
+            );
+        }
+
+        for (JsonNode rootId : root) {
+            String id = rootId.asText();
+
+            JsonNode comment = refs.path(id);
+
+            if (!comment.isObject()) {
+                throw new IllegalStateException(
+                    "Не найден комментарий: " + id
+                );
+            }
+
+            if (comment.path("status").asText().equals("published")
+                && !comment.path("isPostAuthor").asBoolean()) {
+
+                String author = comment.path("author")
+                    .path("alias")
+                    .asText();
+
+                LocalDateTime publishedAt = OffsetDateTime.parse(
+                        comment.path("timePublished").asText()
+                    )
+                    .withOffsetSameInstant(ZoneOffset.UTC)
+                    .toLocalDateTime();
+
+                String text = Jsoup.parse(
+                    comment.path("message").asText()
+                ).text();
+
+                result.add(new ParsedCommentDto(
+                    id,
+                    author,
+                    publishedAt,
+                    text
+                ));
+            }
+        }
+
+        return result;
     }
 }

@@ -7,7 +7,12 @@ import ru.habr.hibernate.example.entity.Author;
 import ru.habr.hibernate.example.entity.Category;
 import ru.habr.hibernate.example.entity.Info;
 import ru.habr.hibernate.example.entity.Publication;
+import ru.habr.hibernate.example.dto.ParsedPublicationDto.ParsedCommentDto;
+import ru.habr.hibernate.example.entity.Comment;
 
+import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -93,6 +98,35 @@ public class PublicationMapper {
 
         for (Category category : categories) {
             publication.addCategory(category);
+        }
+
+        updateComments(publication, dto.comments());
+    }
+
+    private void updateComments(
+        Publication publication,
+        List<ParsedCommentDto> comments) {
+
+        Map<String, Comment> existing = new HashMap<>();
+
+        for (Comment comment : publication.getComments()) {
+            existing.put(comment.getExternalId(), comment);
+        }
+
+        for (ParsedCommentDto dto : comments) {
+            Comment comment = existing.get(dto.externalId());
+
+            if (comment == null) {
+                comment = new Comment();
+                comment.setExternalId(dto.externalId());
+
+                publication.addComment(comment);
+                existing.put(dto.externalId(), comment);
+            }
+
+            comment.setAuthor(dto.author());
+            comment.setPublishedAt(dto.publishedAt());
+            comment.setText(dto.text());
         }
     }
 }

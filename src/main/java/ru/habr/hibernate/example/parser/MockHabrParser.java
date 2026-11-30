@@ -3,6 +3,7 @@ package ru.habr.hibernate.example.parser;
 import ru.habr.hibernate.example.dto.ParsedPublicationDto;
 import ru.habr.hibernate.example.dto.ParsedPublicationDto.ParsedAuthorDto;
 import ru.habr.hibernate.example.dto.ParsedPublicationDto.ParsedCategoryDto;
+import ru.habr.hibernate.example.dto.ParsedPublicationDto.ParsedCommentDto;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -34,6 +35,13 @@ public class MockHabrParser implements HabrParser {
         LocalDateTime publishedAt =
             LocalDateTime.of(2026, 11, 28, 12, 0);
 
+        ParsedCommentDto comment = new ParsedCommentDto(
+            "10001",
+            "reader",
+            publishedAt.plusMinutes(10),
+            "Тестовый комментарий. Итерация: " + iteration
+        );
+
         return List.of(
             new ParsedPublicationDto(
                 "Первая тестовая статья",
@@ -45,7 +53,7 @@ public class MockHabrParser implements HabrParser {
                 "https://habr.com/ru/articles/1001/",
                 author,
                 List.of(java, programming),
-                List.of()
+                List.of(comment)
             ),
 
             new ParsedPublicationDto(

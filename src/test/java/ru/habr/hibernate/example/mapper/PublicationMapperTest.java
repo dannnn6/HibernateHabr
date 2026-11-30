@@ -6,6 +6,8 @@ import ru.habr.hibernate.example.dto.ParsedPublicationDto.ParsedAuthorDto;
 import ru.habr.hibernate.example.entity.Author;
 import ru.habr.hibernate.example.entity.Category;
 import ru.habr.hibernate.example.entity.Publication;
+import ru.habr.hibernate.example.dto.ParsedPublicationDto.ParsedCommentDto;
+import ru.habr.hibernate.example.entity.Comment;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -19,6 +21,13 @@ class PublicationMapperTest {
     private final PublicationMapper mapper = new PublicationMapper();
 
     private ParsedPublicationDto createDto(int views) {
+        return createDto(views, List.of());
+    }
+
+    private ParsedPublicationDto createDto(
+        int views,
+        List<ParsedCommentDto> comments) {
+
         return new ParsedPublicationDto(
             "Тестовая статья",
             LocalDateTime.of(2026, 11, 28, 12, 0),
@@ -34,7 +43,7 @@ class PublicationMapperTest {
                 100
             ),
             List.of(),
-            List.of()
+            comments
         );
     }
 
@@ -91,5 +100,93 @@ class PublicationMapperTest {
         assertEquals(2L, publication.getInfo().getId());
         assertEquals(500, publication.getViewsCount());
         assertEquals(1, author.getPublications().size());
+    }
+
+    @Test
+    void mapsPublicationComments() {
+        // Arrange
+        ParsedCommentDto commentDto = new ParsedCommentDto(
+            "10001",
+            "reader",
+            LocalDateTime.of(2026, 11, 28, 12, 10),
+            "Тестовый комментарий"
+        );
+
+        ParsedPublicationDto dto = createDto(
+            100, List.of(commentDto)
+        );
+
+        Author author = mapper.toAuthorEntity(dto.author());
+
+        // Act
+        Publication publication = mapper.toPublicationEntity(
+            dto, author, Set.of()
+        );
+
+        // Assert
+        assertEquals(1, publication.getComments().size());
+
+        Comment comment = publication.getComments().getFirst();
+
+        assertEquals(commentDto.externalId(), comment.getExternalId());
+        assertEquals(commentDto.author(), comment.getAuthor());
+        assertEquals(commentDto.publishedAt(), comment.getPublishedAt());
+        assertEquals(commentDto.text(), comment.getText());
+
+        assertSame(publication, comment.getPublication());
+    }
+
+    @Test
+    void updatesCommentsWithoutDuplicates() {
+        // Arrange
+        LocalDateTime date =
+            LocalDateTime.of(2026, 11, 28, 12, 10);
+
+        ParsedCommentDto first = new ParsedCommentDto(
+            "10001", "reader", date, "Исходный текст"
+        );
+
+        ParsedCommentDto updated = new ParsedCommentDto(
+            "10001", "reader", date, "Изменённый текст"
+        );
+
+        ParsedCommentDto second = new ParsedCommentDto(
+            "10002", "reader2", date, "Новый комментарий"
+        );
+
+        ParsedPublicationDto dto = createDto(
+            100, List.of(first)
+        );
+
+        Author author = mapper.toAuthorEntity(dto.author());
+
+        Publication publication = mapper.toPublicationEntity(
+            dto, author, Set.of()
+        );
+
+        Comment original = publication.getComments().getFirst();
+        original.setId(1L);
+
+        // Act
+        mapper.updatePublicationEntity(
+            publication,
+            createDto(200, List.of(updated, second)),
+            author,
+            Set.of()
+        );
+
+        // Assert
+        assertEquals(2, publication.getComments().size());
+
+        Comment comment = publication.getComments().getFirst();
+
+        assertSame(original, comment);
+        assertEquals(1L, comment.getId());
+        assertEquals("Изменённый текст", comment.getText());
+
+        assertEquals(
+            "10002",
+            publication.getComments().get(1).getExternalId()
+        );
     }
 }

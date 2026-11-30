@@ -19,7 +19,7 @@ public class Author {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "nickname", length = 64, nullable = false)
+    @Column(name = "nickname", length = 64, nullable = false, unique = true)
     private String nickname;
 
     @Column(name = "name", length = 128, nullable = false)

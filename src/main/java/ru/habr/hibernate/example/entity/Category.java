@@ -18,8 +18,8 @@ public class Category {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "slug", length = 128, nullable = false)
-    private String slug; // часть URL на список статей
+    @Column(name = "slug", length = 128, nullable = false, unique = true)
+    private String slug;
 
     @Column(name = "title", length = 128, nullable = false)
     private String title;

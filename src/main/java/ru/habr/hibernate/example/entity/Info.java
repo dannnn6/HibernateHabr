@@ -18,7 +18,7 @@ public class Info {
     @Column(name = "image_url", length = 512)
     private String imageUrl;
 
-    @Column(name = "full_text_url", length = 512)
+    @Column(name = "full_text_url", length = 512, nullable = false, unique = true)
     private String fullTextUrl;
 
     @OneToOne(fetch = FetchType.LAZY)

@@ -4,6 +4,15 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.Test;
 import ru.habr.hibernate.example.dto.ParsedPublicationDto.ParsedCommentDto;
+import ru.habr.hibernate.example.dto.ParsedPublicationDto;
+import ru.habr.hibernate.example.dto.ParsedPublicationDto.ParsedAuthorDto;
+
+import java.math.BigDecimal;
+import java.util.HashMap;
+import java.util.Map;
+
+import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.anyString;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -72,5 +81,116 @@ class JsoupHabrParserTest {
 
         // Assert
         assertTrue(comments.isEmpty());
+    }
+
+    @Test
+    void parsesPublicationAndAuthor() throws IOException {
+        // Arrange
+        Document articles = loadHtml("articles-page1.html");
+        Document profile = loadHtml("author.html");
+
+        articles.select(
+            "article.tm-articles-list__item:not([id='1112766'])"
+        ).remove();
+
+        JsoupHabrParser testParser = spy(new JsoupHabrParser(1));
+
+        doAnswer(invocation -> {
+            String url = invocation.getArgument(0);
+
+            return switch (url) {
+                case "https://habr.com/ru/articles/" -> articles;
+                case "https://habr.com/ru/users/EgorKotkin/" -> profile;
+                default -> throw new AssertionError(
+                    "Неожиданный HTTP-запрос: " + url
+                );
+            };
+        }).when(testParser).loadDocument(anyString());
+
+        // Act
+        List<ParsedPublicationDto> result = testParser.parseArticles();
+
+        // Assert
+        assertEquals(1, result.size());
+
+        ParsedPublicationDto article = result.getFirst();
+
+        assertEquals(
+            "https://habr.com/ru/articles/1112766/",
+            article.fullTextUrl()
+        );
+
+        assertEquals(12, article.viewsCount());
+        assertEquals(4, article.readingTime());
+
+        assertEquals(
+            LocalDateTime.of(2026, 11, 29, 9, 54, 59),
+            article.publishedAt()
+        );
+
+        assertFalse(article.previewText().isBlank());
+        assertNotNull(article.imageUrl());
+
+        assertEquals("EgorKotkin", article.author().nickname());
+        assertEquals("Егорро", article.author().name());
+        assertEquals(new BigDecimal("61.8"), article.author().rating());
+        assertEquals(411, article.author().followersCount());
+
+        assertEquals(1, article.categories().size());
+        assertEquals(
+            "i_am_advertising",
+            article.categories().getFirst().slug()
+        );
+
+        assertTrue(article.comments().isEmpty());
+
+        verify(testParser).loadDocument(
+            "https://habr.com/ru/users/EgorKotkin/"
+        );
+    }
+
+    @Test
+    void parsesPublicationWithoutImage() throws IOException {
+        // Arrange
+        Document document = loadHtml("articles-page2.html");
+
+        document.select(
+            "article.tm-articles-list__item:not([id='1112588'])"
+        ).remove();
+
+        Map<String, ParsedAuthorDto> authors = new HashMap<>();
+
+        authors.put(
+            "emil_easy",
+            new ParsedAuthorDto(
+                "emil_easy",
+                "Эмиль Мухаметзянов",
+                null,
+                null
+            )
+        );
+
+        JsoupHabrParser testParser = spy(new JsoupHabrParser(1));
+
+        doThrow(new AssertionError("HTTP-запрос запрещён"))
+            .when(testParser).loadDocument(anyString());
+
+        // Act
+        List<ParsedPublicationDto> result =
+            testParser.parsePage(document, authors);
+
+        // Assert
+        assertEquals(1, result.size());
+
+        ParsedPublicationDto article = result.getFirst();
+
+        assertEquals(44, article.viewsCount());
+        assertEquals(7, article.readingTime());
+        assertEquals(3, article.categories().size());
+
+        assertNull(article.imageUrl());
+        assertTrue(article.comments().isEmpty());
+
+        verify(testParser, never()).loadDocument(anyString());
     }
 }

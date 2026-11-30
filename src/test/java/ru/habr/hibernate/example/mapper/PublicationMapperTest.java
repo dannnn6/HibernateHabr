@@ -189,4 +189,39 @@ class PublicationMapperTest {
             publication.getComments().get(1).getExternalId()
         );
     }
+
+    @Test
+    void rejectsChangingPublicationAuthor() {
+        // Arrange
+        ParsedPublicationDto dto = createDto(100);
+        Author author = mapper.toAuthorEntity(dto.author());
+        author.setId(1L);
+        Author other = new Author();
+        other.setId(2L);
+        Publication publication = mapper.toPublicationEntity(dto, author, Set.of());
+
+        // Act / Assert
+        assertThrows(IllegalArgumentException.class, () ->
+            mapper.updatePublicationEntity(publication, createDto(200), other, Set.of()));
+        assertSame(author, publication.getAuthor());
+        assertEquals(100, publication.getViewsCount());
+    }
+
+    @Test
+    void removesOldCategoryWhenUpdatingPublication() {
+        // Arrange
+        ParsedPublicationDto dto = createDto(100);
+        Author author = mapper.toAuthorEntity(dto.author());
+        Category oldCategory = new Category();
+        Category newCategory = new Category();
+        Publication publication = mapper.toPublicationEntity(dto, author, Set.of(oldCategory));
+
+        // Act
+        mapper.updatePublicationEntity(publication, dto, author, Set.of(newCategory));
+
+        // Assert
+        assertEquals(Set.of(newCategory), publication.getCategories());
+        assertFalse(oldCategory.getPublications().contains(publication));
+        assertTrue(newCategory.getPublications().contains(publication));
+    }
 }

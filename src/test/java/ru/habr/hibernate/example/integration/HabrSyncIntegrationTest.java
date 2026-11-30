@@ -20,6 +20,7 @@ import ru.habr.hibernate.example.repository.CategoryRepository;
 import ru.habr.hibernate.example.repository.PublicationRepository;
 import ru.habr.hibernate.example.service.HabrSyncService;
 import ru.habr.hibernate.example.entity.Comment;
+import ru.habr.hibernate.example.entity.Category;
 import ru.habr.hibernate.example.parser.MockHabrParser;
 
 import java.math.BigDecimal;
@@ -389,5 +390,85 @@ public class HabrSyncIntegrationTest {
                 transaction.rollback();
             }
         }
+    }
+
+    @Test
+    void readsUpdatesAndDeletesCategories() {
+        // Arrange
+        Category first = new Category();
+        first.setSlug("java");
+        first.setTitle("Java");
+        Category second = new Category();
+        second.setSlug("testing");
+        second.setTitle("Testing");
+
+        Session session = sessionFactory.getCurrentSession();
+        Transaction transaction = session.beginTransaction();
+        try {
+            categoryRepository.save(first);
+            categoryRepository.save(second);
+            transaction.commit();
+        } finally {
+            if (transaction.isActive()) {
+                transaction.rollback();
+            }
+        }
+
+        // Act / Assert: first and second are detached now
+        first.setTitle("Updated Java");
+        session = sessionFactory.getCurrentSession();
+        transaction = session.beginTransaction();
+        try {
+            Category updated = categoryRepository.update(first);
+            assertNotSame(first, updated);
+            assertEquals("Updated Java", categoryRepository.findById(first.getId()).orElseThrow().getTitle());
+            assertEquals(2, categoryRepository.findAll().size());
+
+            categoryRepository.delete(second);
+            categoryRepository.delete(updated);
+            transaction.commit();
+        } finally {
+            if (transaction.isActive()) {
+                transaction.rollback();
+            }
+        }
+
+        session = sessionFactory.getCurrentSession();
+        transaction = session.beginTransaction();
+        try {
+            assertTrue(categoryRepository.findAll().isEmpty());
+            assertTrue(categoryRepository.findById(first.getId()).isEmpty());
+            transaction.commit();
+        } finally {
+            if (transaction.isActive()) {
+                transaction.rollback();
+            }
+        }
+    }
+
+    @Test
+    void readsPublicationsWithDetails() {
+        // Arrange
+        assertEquals(2, service.saveOrUpdateArticles(new MockHabrParser().parseArticles()));
+        Session session = sessionFactory.getCurrentSession();
+        Transaction transaction = session.beginTransaction();
+        List<Publication> publications;
+        try {
+            // Act
+            publications = publicationRepository.findAllWithDetails();
+            transaction.commit();
+        } finally {
+            if (transaction.isActive()) {
+                transaction.rollback();
+            }
+        }
+
+        // Assert: связи уже загружены, сессия закрыта
+        assertEquals(2, publications.size());
+        Publication first = publications.stream()
+            .filter(item -> item.getInfo().getFullTextUrl().endsWith("/1001/"))
+            .findFirst().orElseThrow();
+        assertEquals("student", first.getAuthor().getNickname());
+        assertEquals(2, first.getCategories().size());
     }
 }

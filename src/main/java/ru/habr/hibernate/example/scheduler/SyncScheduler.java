@@ -17,15 +17,20 @@ public class SyncScheduler implements AutoCloseable {
     private static final Logger logger =
         LogManager.getLogger(SyncScheduler.class);
 
-    private final ScheduledExecutorService executor =
-        Executors.newSingleThreadScheduledExecutor();
+    private final ScheduledExecutorService executor;
 
     private final HabrParser parser;
     private final HabrSyncService service;
 
     public SyncScheduler(HabrParser parser, HabrSyncService service) {
+        this(parser, service, Executors.newSingleThreadScheduledExecutor());
+    }
+
+    SyncScheduler(HabrParser parser, HabrSyncService service,
+                  ScheduledExecutorService executor) {
         this.parser = parser;
         this.service = service;
+        this.executor = executor;
     }
 
     public void start(long interval, TimeUnit unit) {

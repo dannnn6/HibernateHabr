@@ -29,7 +29,7 @@ jobs:
           cache: maven
 
       - name: Build and test
-        run: mvn -B clean verify
+        run: mvn -B --no-transfer-progress clean verify
 
       - name: Upload test reports
         if: always()
@@ -39,8 +39,37 @@ jobs:
           path: target/surefire-reports/
 
       - name: Upload coverage report
-        if: success()
         uses: actions/upload-artifact@v7
         with:
           name: coverage-report
           path: target/site/jacoco/
+          if-no-files-found: error
+
+      - name: Upload GitHub Pages artifact
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: target/site/jacoco/
+
+  publish-coverage:
+    name: Publish coverage report
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    permissions:
+      pages: write
+      id-token: write
+
+    concurrency:
+      group: coverage-pages
+      cancel-in-progress: false
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

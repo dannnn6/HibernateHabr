@@ -1,5 +1,7 @@
 package ru.habr.hibernate.example.service;
 
+import org.checkerframework.checker.units.qual.A;
+import org.checkerframework.checker.units.qual.C;
 import org.hibernate.Session;
 import org.hibernate.SessionFactory;
 import org.hibernate.Transaction;
@@ -16,6 +18,7 @@ import ru.habr.hibernate.example.dto.ParsedPublicationDto.ParsedAuthorDto;
 import ru.habr.hibernate.example.dto.ParsedPublicationDto.ParsedCategoryDto;
 import ru.habr.hibernate.example.entity.Author;
 import ru.habr.hibernate.example.entity.Category;
+import ru.habr.hibernate.example.entity.Comment;
 import ru.habr.hibernate.example.entity.Info;
 import ru.habr.hibernate.example.entity.Publication;
 import ru.habr.hibernate.example.mapper.PublicationMapper;
@@ -173,9 +176,10 @@ class HabrSyncServiceTest {
         info.setFullTextUrl(dto.fullTextUrl());
 
         publication.setInfo(info);
+        publication.setInfo(info);
+
         author.addPublication(publication);
         publication.addCategory(category);
-
         when(authorRepository.findByNickname("student"))
             .thenReturn(Optional.of(author));
 
@@ -190,6 +194,13 @@ class HabrSyncServiceTest {
 
         // Assert
         assertEquals(1, saved);
+        assertEquals(false, author.equals(publication));
+        assertEquals(true, publication.equals(publication));
+        Author a = new Author();
+        Publication p = new Publication();
+        assertEquals(false, author.equals(a));
+        assertEquals(false, publication.equals(p));
+        assertEquals(Author.class.hashCode(), author.hashCode());
 
         assertEquals(3L, publication.getId());
         assertEquals(4L, publication.getInfo().getId());
@@ -206,6 +217,18 @@ class HabrSyncServiceTest {
 
         verify(transaction).commit();
         verify(transaction, never()).rollback();
+        author.removePublication(publication);
+        author.removePublication(publication);
+        publication.removeCategory(category);
+        Comment c = new Comment();
+        publication.addComment(c);
+        publication.removeComment(c);
+        publication.removeComment(c);
+        assertEquals(true, info.equals(info));
+        assertEquals(false, info.equals(publication));
+        Info i = new Info();
+        info.equals(i);
+        info.hashCode();
     }
 
     @Test

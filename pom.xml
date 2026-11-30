@@ -24,7 +24,7 @@
         <mockito.version>5.20.0</mockito.version>
         <jacoco.version>0.8.14</jacoco.version>
 
-        <argLine></argLine>
+        <jacocoArgLine></jacocoArgLine>
     </properties>
 
     <dependencies>
@@ -128,7 +128,8 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>3.5.4</version>
                 <configuration>
-                    <argLine>@{argLine} -javaagent:"${org.mockito:mockito-core:jar}"</argLine>
+                    <forkCount>1</forkCount>
+                    <argLine>@{jacocoArgLine} -javaagent:"${org.mockito:mockito-core:jar}"</argLine>
                 </configuration>
             </plugin>
 
@@ -136,11 +137,17 @@
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
                 <version>${jacoco.version}</version>
+
                 <executions>
                     <execution>
+                        <id>prepare-agent</id>
+                        <phase>initialize</phase>
                         <goals>
                             <goal>prepare-agent</goal>
                         </goals>
+                        <configuration>
+                            <propertyName>jacocoArgLine</propertyName>
+                        </configuration>
                     </execution>
 
                     <execution>

@@ -22,15 +22,18 @@ import java.util.concurrent.TimeUnit;
 import ru.habr.hibernate.example.parser.JsoupHabrParser;
 import java.util.Arrays;
 
-public class Main {
+public static void main(String[] args) throws SQLException {
+    List<String> options = Arrays.asList(args);
 
-    private static final Logger logger =
-        LogManager.getLogger(Main.class);
+    boolean useH2 = options.contains("--h2");
+    boolean useMock = options.contains("--mock");
 
-    public static void main(String[] args) throws SQLException {
-        Configuration configuration = new Configuration()
-            .configure();
+    Configuration configuration = new Configuration()
+        .configure(useH2
+            ? "hibernate-h2.cfg.xml"
+            : "hibernate.cfg.xml");
 
+    if (!useH2) {
         String password = System.getenv("HABR_DB_PASSWORD");
 
         if (password == null || password.isBlank()) {
@@ -43,59 +46,60 @@ public class Main {
             "hibernate.connection.password",
             password
         );
+    }
 
-        SessionFactory factory = configuration.buildSessionFactory();
+    SessionFactory factory = configuration.buildSessionFactory();
 
-        List<String> options = Arrays.asList(args);
+    HabrParser parser = useMock
+        ? new MockHabrParser()
+        : new JsoupHabrParser(1);
 
-        boolean useH2 = options.contains("--h2");
-        boolean useMock = options.contains("--mock");
+    long interval = useMock ? 10 : 300;
 
-        configuration.setProperty(
-            "hibernate.connection.password",
-            System.getenv("HABR_DB_PASSWORD")
-        );
+    Server webServer;
 
-        HabrParser parser = useMock
-            ? new MockHabrParser()
-            : new JsoupHabrParser(1);
+    try {
+        webServer = useH2
+            ? Server.createWebServer(
+            "-web", "-webPort", "8082"
+        ).start()
+            : null;
 
-        long interval = useMock ? 10 : 300;
+    } catch (SQLException e) {
+        factory.close();
+        throw e;
+    }
 
-        Server webServer;
+    if (webServer != null) {
+        logger.info("H2 консоль: {}", webServer.getURL());
+    }
 
-        try {
-            webServer = Server.createWebServer(
-                "-web", "-webPort", "8082"
-            ).start();
-        } catch (SQLException e) {
-            factory.close();
-            throw e;
+    logger.info("Используется СУБД: {}",
+        useH2 ? "H2" : "PostgreSQL");
+
+    HabrSyncService service = new HabrSyncService(
+        factory,
+        new AuthorRepository(factory),
+        new CategoryRepository(factory),
+        new PublicationRepository(factory),
+        new PublicationMapper()
+    );
+
+    SyncScheduler scheduler = new SyncScheduler(parser, service);
+
+    Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+        logger.info("Остановка приложения");
+
+        scheduler.close();
+
+        if (webServer != null) {
+            webServer.stop();
         }
 
-        logger.info("H2 консоль: {}", webServer.getURL());
+        factory.close();
 
-        HabrSyncService service = new HabrSyncService(
-            factory,
-            new AuthorRepository(factory),
-            new CategoryRepository(factory),
-            new PublicationRepository(factory),
-            new PublicationMapper()
-        );
+        logger.info("Ресурсы освобождены");
+    }));
 
-        SyncScheduler scheduler = new SyncScheduler(parser, service);
-
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            logger.info("Остановка приложения");
-
-            scheduler.close();
-            webServer.stop();
-            factory.close();
-
-            logger.info("Ресурсы освобождены");
-        }));
-
-        scheduler.start(interval, TimeUnit.SECONDS);
-
-    }
+    scheduler.start(interval, TimeUnit.SECONDS);
 }

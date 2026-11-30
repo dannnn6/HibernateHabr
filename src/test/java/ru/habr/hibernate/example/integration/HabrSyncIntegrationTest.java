@@ -19,6 +19,8 @@ import ru.habr.hibernate.example.repository.AuthorRepository;
 import ru.habr.hibernate.example.repository.CategoryRepository;
 import ru.habr.hibernate.example.repository.PublicationRepository;
 import ru.habr.hibernate.example.service.HabrSyncService;
+import ru.habr.hibernate.example.entity.Comment;
+import ru.habr.hibernate.example.parser.MockHabrParser;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -336,5 +338,56 @@ public class HabrSyncIntegrationTest {
         assertTrue(publications.contains(publication));
         assertTrue(publications.remove(publication));
         assertTrue(publications.isEmpty());
+    }
+
+    @Test
+    void savesAndUpdatesCommentsWithoutDuplicates() {
+        // Arrange
+        MockHabrParser parser = new MockHabrParser();
+
+        // Act
+        assertEquals(2, service.saveOrUpdateArticles(
+            parser.parseArticles()
+        ));
+
+        assertEquals(2, service.saveOrUpdateArticles(
+            parser.parseArticles()
+        ));
+
+        // Assert
+        Session session = sessionFactory.getCurrentSession();
+        Transaction transaction = session.beginTransaction();
+
+        try {
+            assertEquals(1, countRows(session, "comments"));
+
+            Publication publication = publicationRepository
+                .findByFullTextUrl(
+                    "https://habr.com/ru/articles/1001/"
+                )
+                .orElseThrow();
+
+            assertEquals(1, publication.getComments().size());
+
+            Comment comment = publication.getComments().getFirst();
+
+            assertNotNull(comment.getId());
+            assertEquals("10001", comment.getExternalId());
+            assertEquals("reader", comment.getAuthor());
+
+            assertEquals(
+                "Тестовый комментарий. Итерация: 2",
+                comment.getText()
+            );
+
+            assertSame(publication, comment.getPublication());
+
+            transaction.commit();
+
+        } finally {
+            if (transaction.isActive()) {
+                transaction.rollback();
+            }
+        }
     }
 }

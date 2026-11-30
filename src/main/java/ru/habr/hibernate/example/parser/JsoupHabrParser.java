@@ -15,7 +15,6 @@ import ru.habr.hibernate.example.dto.ParsedPublicationDto.ParsedCommentDto;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -23,8 +22,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -126,9 +123,9 @@ public class JsoupHabrParser implements HabrParser {
                     parseArticle(article, authors, articlesData)
                 );
 
-            } catch (RuntimeException e) {
+            } catch (IOException | RuntimeException e) {
                 logger.warn(
-                    "Ошибка разбора публикации: {}",
+                    "Ошибка обработки публикации: {}",
                     article.id(), e
                 );
             }

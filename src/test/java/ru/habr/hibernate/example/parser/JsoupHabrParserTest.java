@@ -193,4 +193,22 @@ class JsoupHabrParserTest {
 
         verify(testParser, never()).loadDocument(anyString());
     }
+
+    @Test
+    void incorrectPages() {
+        // Arrange
+        int pages = 0;
+
+        // Act
+        IllegalArgumentException exception = assertThrows(
+            IllegalArgumentException.class,
+            () -> new JsoupHabrParser(pages)
+        );
+
+        // Assert
+        assertEquals(
+            "Количество страниц должно быть положительным",
+            exception.getMessage()
+        );
+    }
 }

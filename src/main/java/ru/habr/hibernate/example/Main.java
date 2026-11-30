@@ -22,84 +22,90 @@ import java.util.concurrent.TimeUnit;
 import ru.habr.hibernate.example.parser.JsoupHabrParser;
 import java.util.Arrays;
 
-public static void main(String[] args) throws SQLException {
-    List<String> options = Arrays.asList(args);
+public class Main {
 
-    boolean useH2 = options.contains("--h2");
-    boolean useMock = options.contains("--mock");
+    private static final Logger logger =
+        LogManager.getLogger(Main.class);
 
-    Configuration configuration = new Configuration()
-        .configure(useH2
-            ? "hibernate-h2.cfg.xml"
-            : "hibernate.cfg.xml");
+    static void main(String[] args) throws SQLException {
+        List<String> options = Arrays.asList(args);
 
-    if (!useH2) {
-        String password = System.getenv("HABR_DB_PASSWORD");
+        boolean useH2 = options.contains("--h2");
+        boolean useMock = options.contains("--mock");
 
-        if (password == null || password.isBlank()) {
-            throw new IllegalStateException(
-                "Не задана переменная HABR_DB_PASSWORD"
+        Configuration configuration = new Configuration()
+            .configure(useH2
+                ? "hibernate-h2.cfg.xml"
+                : "hibernate.cfg.xml");
+
+        if (!useH2) {
+            String password = System.getenv("HABR_DB_PASSWORD");
+
+            if (password == null || password.isBlank()) {
+                throw new IllegalStateException(
+                    "Не задана переменная HABR_DB_PASSWORD"
+                );
+            }
+
+            configuration.setProperty(
+                "hibernate.connection.password",
+                password
             );
         }
 
-        configuration.setProperty(
-            "hibernate.connection.password",
-            password
-        );
-    }
+        SessionFactory factory = configuration.buildSessionFactory();
 
-    SessionFactory factory = configuration.buildSessionFactory();
+        HabrParser parser = useMock
+            ? new MockHabrParser()
+            : new JsoupHabrParser(1);
 
-    HabrParser parser = useMock
-        ? new MockHabrParser()
-        : new JsoupHabrParser(1);
+        long interval = useMock ? 10 : 300;
 
-    long interval = useMock ? 10 : 300;
+        Server webServer;
 
-    Server webServer;
+        try {
+            webServer = useH2
+                ? Server.createWebServer(
+                "-web", "-webPort", "8082"
+            ).start()
+                : null;
 
-    try {
-        webServer = useH2
-            ? Server.createWebServer(
-            "-web", "-webPort", "8082"
-        ).start()
-            : null;
-
-    } catch (SQLException e) {
-        factory.close();
-        throw e;
-    }
-
-    if (webServer != null) {
-        logger.info("H2 консоль: {}", webServer.getURL());
-    }
-
-    logger.info("Используется СУБД: {}",
-        useH2 ? "H2" : "PostgreSQL");
-
-    HabrSyncService service = new HabrSyncService(
-        factory,
-        new AuthorRepository(factory),
-        new CategoryRepository(factory),
-        new PublicationRepository(factory),
-        new PublicationMapper()
-    );
-
-    SyncScheduler scheduler = new SyncScheduler(parser, service);
-
-    Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-        logger.info("Остановка приложения");
-
-        scheduler.close();
-
-        if (webServer != null) {
-            webServer.stop();
+        } catch (SQLException e) {
+            factory.close();
+            throw e;
         }
 
-        factory.close();
+        if (webServer != null) {
+            logger.info("H2 консоль: {}", webServer.getURL());
+        }
 
-        logger.info("Ресурсы освобождены");
-    }));
+        logger.info("Используется СУБД: {}",
+            useH2 ? "H2" : "PostgreSQL");
 
-    scheduler.start(interval, TimeUnit.SECONDS);
+        HabrSyncService service = new HabrSyncService(
+            factory,
+            new AuthorRepository(factory),
+            new CategoryRepository(factory),
+            new PublicationRepository(factory),
+            new PublicationMapper()
+        );
+
+        SyncScheduler scheduler = new SyncScheduler(parser, service);
+
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            logger.info("Остановка приложения");
+
+            scheduler.close();
+
+            if (webServer != null) {
+                webServer.stop();
+            }
+
+            factory.close();
+
+            logger.info("Ресурсы освобождены");
+        }));
+
+        scheduler.start(interval, TimeUnit.SECONDS);
+    }
 }

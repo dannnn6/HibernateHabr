@@ -255,4 +255,21 @@ class HabrSyncServiceTest {
         verify(transaction).rollback();
         verify(transaction, never()).commit();
     }
+
+    @Test
+    void doesNotRollbackInactiveTransaction() {
+        // Arrange
+        ParsedPublicationDto dto = createDto();
+        when(authorRepository.findByNickname(dto.author().nickname()))
+            .thenThrow(new IllegalStateException("Ошибка поиска автора"));
+        when(transaction.isActive()).thenReturn(false);
+
+        // Act
+        int saved = service.saveOrUpdateArticles(List.of(dto));
+
+        // Assert
+        assertEquals(0, saved);
+        verify(transaction, never()).rollback();
+        verify(transaction, never()).commit();
+    }
 }

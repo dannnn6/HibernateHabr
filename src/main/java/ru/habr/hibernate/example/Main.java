@@ -18,6 +18,7 @@ import ru.habr.hibernate.example.service.HabrSyncService;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import ru.habr.hibernate.example.parser.JsoupHabrParser;
 import java.util.Arrays;
@@ -28,6 +29,12 @@ public class Main {
         LogManager.getLogger(Main.class);
 
     static void main(String[] args) throws SQLException {
+        start(args, System.getenv("HABR_DB_PASSWORD"),
+            Runtime.getRuntime()::addShutdownHook);
+    }
+
+    static void start(String[] args, String password,
+                      Consumer<Thread> registerShutdownHook) throws SQLException {
         List<String> options = Arrays.asList(args);
 
         boolean useH2 = options.contains("--h2");
@@ -39,8 +46,6 @@ public class Main {
                 : "hibernate.cfg.xml");
 
         if (!useH2) {
-            String password = System.getenv("HABR_DB_PASSWORD");
-
             if (password == null || password.isBlank()) {
                 throw new IllegalStateException(
                     "Не задана переменная HABR_DB_PASSWORD"
@@ -92,7 +97,7 @@ public class Main {
 
         SyncScheduler scheduler = new SyncScheduler(parser, service);
 
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+        registerShutdownHook.accept(new Thread(() -> {
             logger.info("Остановка приложения");
 
             scheduler.close();
